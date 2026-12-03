@@ -297,7 +297,13 @@ export default function CollectionTable({
             </th>
             {!goLive && <H label="Rolled Over" k="col.rolledOver" />}
             {!goLive && <H label="Retry Deadline" k="col.retryDeadline" />}
-            {!goLive && <H label="Payout Status" k="col.payoutStatus" />}
+            <th className="px-3.5 py-2 font-medium">
+              <span className="inline-flex items-center gap-1">
+                Payout Status
+                <FieldHint k="col.payoutStatus" />
+                <GLTag id="GL-27" />
+              </span>
+            </th>
             <H label="Collected On" k="col.collectedOn" />
             <th className={th}>Actions</th>
           </tr>
@@ -323,7 +329,7 @@ export default function CollectionTable({
               <td className="px-3.5 py-2">{statusCell(o)}</td>
               {!goLive && <td className="px-3.5 py-2 text-text-muted">{rolledOverText(contract, o, occurrences)}</td>}
               {!goLive && <td className="px-3.5 py-2 text-[13px]">{deadlineCell(o)}</td>}
-              {!goLive && <td className="px-3.5 py-2 text-text-muted" data-testid={`payout-${o.seq}`}>
+              <td className="px-3.5 py-2 text-text-muted" data-testid={`payout-${o.seq}`}>
                 {(() => {
                   const p = payoutInfo(o, today);
                   if (p.state === "none") return p.label;
@@ -334,7 +340,7 @@ export default function CollectionTable({
                     </div>
                   );
                 })()}
-              </td>}
+              </td>
               <td className="px-3.5 py-2 text-text-muted">{o.collectedOn || "—"}</td>
               <td className="px-3.5 py-2">{actionsCell(o)}</td>
             </tr>
