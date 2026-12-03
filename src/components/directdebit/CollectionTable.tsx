@@ -21,6 +21,7 @@ import clsx from "clsx";
 import { AlertTriangle, FileDown, RotateCw } from "lucide-react";
 import StatusDot from "@/components/ui/StatusDot";
 import FieldHint from "@/components/directdebit/FieldHint";
+import GLTag from "@/components/directdebit/GLTag";
 import { useDDConfig } from "@/lib/dd-config-context";
 import { HintKey } from "@/lib/dd-field-map";
 import {
@@ -91,14 +92,15 @@ export default function CollectionTable({
   onAmend?: () => void;
   headerBg?: string;
 }) {
-  const { can, devHints } = useDDConfig();
+  const { can, devHints, goLive } = useDDConfig();
   const today = ddToday();
 
   function statusCell(o: DirectDebitOccurrence) {
     const inRetry = o.paymentStatus === "RPND";
     return (
       <>
-        <StatusDot status={inRetry ? "Representment Pending" : o.status === "Error" ? "Payment validation error" : o.status} />
+        <StatusDot status={inRetry ? (goLive ? o.status : "Representment Pending") : o.status === "Error" ? "Payment validation error" : o.status} />
+        {goLive && inRetry && <div className="mt-0.5 text-[11px] font-medium text-status-pending">Retry in progress</div>}
         {(o.status === "Rejected" || o.status === "Failed") && o.reasonCode && o.reasonCode !== "0" && (
           <div
             className={clsx(
@@ -109,6 +111,17 @@ export default function CollectionTable({
             {o.reasonCode} · {reasonLabel(o.reasonCode)}
             {isTerminalReasonCode(o.reasonCode) && " (terminal)"}
           </div>
+        )}
+        {goLive && o.status === "Failed" && o.rolledOver === "rolled_over" && (
+          <div className="mt-0.5 text-[11px] font-medium text-text-secondary" data-testid={`rolled-${o.seq}`}>
+            Rolled over{(() => {
+              const dest = occurrences.find((x) => (x.rolledOverFrom ?? []).includes(o.seq));
+              return dest ? ` to #${dest.seq}` : "";
+            })()}
+          </div>
+        )}
+        {goLive && o.status === "Failed" && (o.rolledOver === "exhausted" || o.rolledOver === "no_destination" || o.rolledOver === "blocked_by_ceiling") && (
+          <div className="mt-0.5 text-[11px] font-medium text-status-expired" data-testid={`rolled-${o.seq}`}>Rollover exhausted</div>
         )}
         {o.status === "Skipped" && o.skipReason && (
           <div className="mt-0.5 max-w-[260px] text-[11px] text-text-muted">{SKIP_REASON_TEXT[o.skipReason]}</div>
@@ -185,7 +198,9 @@ export default function CollectionTable({
         </div>
       );
     }
-    const memo = hasBounceMemo(o) ? (
+    // Go-live (GL-15): a bounce memo on every Rejected or Failed collection, also while retries remain.
+    const memoShown = goLive ? o.status === "Rejected" || o.status === "Failed" : hasBounceMemo(o);
+    const memo = memoShown ? (
       <a
         href={`data:text/plain;charset=utf-8,${encodeURIComponent(`BOUNCE MEMO (prototype)\nContract: ${contract.merchantRef}\nCollection #${o.seq} due ${o.dueDate}\nReason: ${o.reasonCode ?? "—"} ${reasonLabel(o.reasonCode)}`)}`}
         download={`${contract.merchantRef}-${o.seq}-bounce-memo.txt`}
@@ -212,6 +227,32 @@ export default function CollectionTable({
     if (o.status !== "Rejected") return memo;
     const e = retryEligibility(contract, subscriptionStatus, occurrences, o, can("retry"), today);
     const count = o.retryCount ?? 0;
+    // Go-live (GL-14): Retry shows only when the Backend says it can be retried (canRetry), with the
+    // retry deadline next to it. Never for Failed or Error.
+    if (goLive) {
+      const d = retryDeadline(contract, occurrences, o.seq);
+      return (
+        <div className="flex flex-col items-start gap-1">
+          {e.allowed && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                onClick={() => onRetry(o.seq)}
+                title={`Send retry ${count + 1} of ${RETRY_CAP} to DDS`}
+                className="flex items-center gap-1.5 rounded-md border border-brand-blue px-2.5 py-1 text-xs font-medium text-brand-blue hover:bg-brand-blue/5"
+                data-testid={`retry-${o.seq}`}
+              >
+                <RotateCw size={12} />
+                Retry
+              </button>
+              {d && <span className="text-[11px] text-text-muted" data-testid={`retry-deadline-${o.seq}`}>by {formatDateNice(d)}</span>}
+              <GLTag id="GL-14" />
+            </div>
+          )}
+          <span className="text-[11px] text-text-muted" data-testid={`retries-used-${o.seq}`}>Retries used: {count} of {RETRY_CAP}</span>
+          {memo && <span className="flex items-center gap-1">{memo}<GLTag id="GL-15" /></span>}
+        </div>
+      );
+    }
     return (
       <div className="flex flex-col items-start gap-1">
       <div className="flex items-center gap-1">
@@ -247,10 +288,16 @@ export default function CollectionTable({
             <H label="#" k="col.seq" />
             <H label="Due Date" k="col.dueDate" />
             <H label="Amount" k="col.amount" />
-            <H label="Status" k="col.status" />
-            <H label="Rolled Over" k="col.rolledOver" />
-            <H label="Retry Deadline" k="col.retryDeadline" />
-            <H label="Payout Status" k="col.payoutStatus" />
+            <th className="px-3.5 py-2 font-medium">
+              <span className="inline-flex items-center gap-1">
+                Status
+                <FieldHint k="col.status" />
+                <GLTag id="GL-13" />
+              </span>
+            </th>
+            {!goLive && <H label="Rolled Over" k="col.rolledOver" />}
+            {!goLive && <H label="Retry Deadline" k="col.retryDeadline" />}
+            {!goLive && <H label="Payout Status" k="col.payoutStatus" />}
             <H label="Collected On" k="col.collectedOn" />
             <th className={th}>Actions</th>
           </tr>
@@ -274,9 +321,9 @@ export default function CollectionTable({
                 )}
               </td>
               <td className="px-3.5 py-2">{statusCell(o)}</td>
-              <td className="px-3.5 py-2 text-text-muted">{rolledOverText(contract, o, occurrences)}</td>
-              <td className="px-3.5 py-2 text-[13px]">{deadlineCell(o)}</td>
-              <td className="px-3.5 py-2 text-text-muted" data-testid={`payout-${o.seq}`}>
+              {!goLive && <td className="px-3.5 py-2 text-text-muted">{rolledOverText(contract, o, occurrences)}</td>}
+              {!goLive && <td className="px-3.5 py-2 text-[13px]">{deadlineCell(o)}</td>}
+              {!goLive && <td className="px-3.5 py-2 text-text-muted" data-testid={`payout-${o.seq}`}>
                 {(() => {
                   const p = payoutInfo(o, today);
                   if (p.state === "none") return p.label;
@@ -287,7 +334,7 @@ export default function CollectionTable({
                     </div>
                   );
                 })()}
-              </td>
+              </td>}
               <td className="px-3.5 py-2 text-text-muted">{o.collectedOn || "—"}</td>
               <td className="px-3.5 py-2">{actionsCell(o)}</td>
             </tr>

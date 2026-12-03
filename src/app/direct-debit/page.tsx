@@ -15,6 +15,8 @@ import CreateDirectDebitContractModal from "@/components/directdebit/CreateDirec
 import CollectionTable from "@/components/directdebit/CollectionTable";
 import FieldHint from "@/components/directdebit/FieldHint";
 import { useDDConfig } from "@/lib/dd-config-context";
+import GLTag from "@/components/directdebit/GLTag";
+import { outOfGoLiveReason } from "@/lib/dd-scope";
 import { useAllContracts, useHydrated } from "@/lib/dd-contract-store";
 import { HintKey } from "@/lib/dd-field-map";
 import { applyRetryResult, applyRetrySubmitted, collectionOutcomeLabel, contractStatusLabel, formatMoneyAED, isCancellationPending, isUnrecoveredFailure, nextCollection, previousCollection, statusFilterKey } from "@/lib/direct-debit";
@@ -22,12 +24,15 @@ import { DD_STORES } from "@/lib/mock-data";
 import { discardBlockedReason, discardContract, resendBlockedReason, resendSigningLink, useContractsVersion } from "@/lib/dd-actions";
 import { DirectDebitContract, DirectDebitOccurrence } from "@/lib/types";
 
-function collectionSummary(occurrences: DirectDebitOccurrence[]) {
+/** GL-24 (go-live): Failed counts every failed collection, including those that rolled over. */
+const isFailedGL = (o: DirectDebitOccurrence) => o.status === "Failed";
+
+function collectionSummary(occurrences: DirectDebitOccurrence[], goLive = false) {
   const successful = occurrences.filter((o) => o.status === "Paid");
   // US-04 (14-Oct-2026): only Failed (final) collections count here. Rejected/Error can still be
   // retried and are shown on the collection rows, not as failed. 26-Oct-2026: a Failed collection
   // whose amount was rolled onto a later one is not counted (that amount is still being collected).
-  const failed = occurrences.filter(isUnrecoveredFailure);
+  const failed = occurrences.filter(goLive ? isFailedGL : isUnrecoveredFailure);
   return {
     successCount: successful.length,
     successAmount: successful.reduce((sum, o) => sum + o.amount, 0),
@@ -40,12 +45,12 @@ const sumAmt = (xs: { amount: number }[]) => xs.reduce((t, o) => t + o.amount, 0
 
 /** US-03 (14-Oct-2026): every card is computed from all contracts in the selected stores. Total Collections = Paid only (TB-1); Failed = Failed only; Declined =
  *  DD Rejected + DD Error (no DD Denied — banks do not support DENY, DDS 15-Oct-2026). */
-function computeKpis(list: DirectDebitContract[]) {
+function computeKpis(list: DirectDebitContract[], goLive = false) {
   const active = list.filter((c) => c.status === "Active");
   const pendingSign = list.filter((c) => c.status === "Awaiting Customer Details" || c.status === "Pending Customer Sign");
   const pendingBank = list.filter((c) => c.status === "Pending System Submission" || c.status === "Pending Bank Approval");
   const paid = list.flatMap((c) => c.occurrences.filter((o) => o.status === "Paid"));
-  const failedByContract = list.map((c) => c.occurrences.filter(isUnrecoveredFailure)).filter((x) => x.length > 0);
+  const failedByContract = list.map((c) => c.occurrences.filter(goLive ? isFailedGL : isUnrecoveredFailure)).filter((x) => x.length > 0);
   const failed = failedByContract.flat();
   const declined = list.filter((c) => c.status === "Rejected" || c.status === "Error");
   return {
@@ -84,7 +89,11 @@ export default function DirectDebitPage() {
   const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
   const { config } = useDDConfig();
   // Demo contracts plus any created in this browser (dd-contract-store, added 25-Sep-2026).
-  const contracts = useAllContracts();
+  const allContracts = useAllContracts();
+  const { goLive } = useDDConfig();
+  // Go-live scope (03-Dec-2026): demo contracts that show Credit Card, pause or TBFC are left out.
+  const contracts = goLive ? allContracts.filter((c) => !outOfGoLiveReason(c)) : allContracts;
+  const hiddenDemo = allContracts.length - contracts.length;
   // Some demo contracts use dates relative to today (retry-deadline demos) and this route is
   // statically prerendered at build time — so rows render only once hydrated, to keep build-time
   // dates out of the HTML.
@@ -109,13 +118,13 @@ export default function DirectDebitPage() {
           (filters.instruments.length === 0 || (c.instrumentType && filters.instruments.includes(c.instrumentType)))
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [contracts, contracts.length, stores, filters, hydrated]
+    [contracts, contracts.length, stores, filters, hydrated, goLive]
   );
   const searching = search.text.trim().length > 0;
   const rows = inView.filter((c) => matchesSearch(c, search.scope, search.text));
   // v2.6 / Backlog v2.1 decision 9: the cards always cover every contract in the selected stores —
   // not the filters, search or any date range.
-  const kpi = computeKpis(contracts.filter((c) => !c.storeId || stores.includes(c.storeId)));
+  const kpi = computeKpis(contracts.filter((c) => !c.storeId || stores.includes(c.storeId)), goLive);
   const multiStore = stores.length > 1;
 
   // Local, in-memory copy of each contract's occurrences, keyed by contract id, so Retry on the
@@ -179,10 +188,11 @@ export default function DirectDebitPage() {
       <div className="mb-5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <SearchBar
-            scopes={["Merchant Ref", "Customer Name", "Emirates ID", "Mobile"]}
+            scopes={goLive ? ["Merchant Ref", "Customer Name", "Emirates ID"] : ["Merchant Ref", "Customer Name", "Emirates ID", "Mobile"]}
             placeholder="Search contracts"
             onChange={(scope, text) => setSearch({ scope, text })}
           />
+          <GLTag id="GL-23" />
         </div>
         <div className="flex items-center gap-3">
           <DirectDebitFiltersButton value={filters} onApply={setFilters} />
@@ -218,7 +228,8 @@ export default function DirectDebitPage() {
 
       {/* US-03: hidden while a search is active; computed from every contract in the selected stores (not filters). Dev hints show each card's criteria. */}
       {hydrated && !searching && (
-        <div className="mb-5 flex gap-3" data-testid="dd-kpis">
+        <div className="relative mb-5 flex gap-3" data-testid="dd-kpis">
+          <GLTag id="GL-24" className="absolute -top-2 right-2 z-10" />
           <StatCard label="DD Active" hint={<FieldHint k="kpi.active" />} value={String(kpi.active.n)} sub={`Max contract value: ${formatMoneyAED(kpi.active.value)}${kpi.active.cancelling ? ` · incl. ${kpi.active.cancelling} cancellation pending` : ""}`} />
           <StatCard label="Pending Customer Sign" hint={<FieldHint k="kpi.pendingSign" />} value={String(kpi.pendingSign.n)} sub={kpi.pendingSign.awaiting > 0 ? `${kpi.pendingSign.awaiting} awaiting customer details` : "Waiting for the customer to sign"} />
           <StatCard label="Pending Bank Approval" hint={<FieldHint k="kpi.pendingBank" />} value={String(kpi.pendingBank.n)} sub="Submitted or approved by the paying bank" />
@@ -233,7 +244,7 @@ export default function DirectDebitPage() {
           <thead>
             <tr className="border-b border-border-color text-left text-text-secondary">
               <th className="w-10 px-4 py-3" />
-              <Th k="view.merchantRef">Merchant Reference</Th>
+              <Th k="view.merchantRef">Merchant Reference <GLTag id="GL-04" /></Th>
               <Th k="view.customerName">Customer Name</Th>
               {multiStore && <Th>Store</Th>}
               <Th k="view.instrument" className="px-3">Instrument</Th>
@@ -243,7 +254,7 @@ export default function DirectDebitPage() {
               <Th>Next Due</Th>
               <Th>Successful Collections</Th>
               <Th>Failed Collections</Th>
-              <Th k="view.status">Status</Th>
+              <Th k="view.status">Status <GLTag id="GL-09" /></Th>
               <th className="w-10 px-4 py-3" />
             </tr>
           </thead>
@@ -265,7 +276,7 @@ export default function DirectDebitPage() {
             {hydrated && rows.map((c) => {
               const isOpen = expanded === c.id;
               const occurrences = occurrencesOf(c);
-              const summary = collectionSummary(occurrences);
+              const summary = collectionSummary(occurrences, goLive);
               const prev = previousCollection(occurrences);
               const next = c.status === "Active" ? nextCollection(occurrences) : undefined;
               return (
@@ -336,7 +347,7 @@ export default function DirectDebitPage() {
                           {formatMoneyAED(next.amount)}
                           <div className="text-xs text-text-muted">
                             {next.dueDate}
-                            {c.subscriptionStatus === "Paused" && " · paused"}
+                            {!goLive && c.subscriptionStatus === "Paused" && " · paused"}
                           </div>
                         </>
                       ) : (
@@ -365,7 +376,7 @@ export default function DirectDebitPage() {
                     </td>
                     <td className="px-4 py-3">
                       <StatusDot status={contractStatusLabel(c)} />
-                      {c.subscriptionStatus === "Paused" && (
+                      {!goLive && c.subscriptionStatus === "Paused" && (
                         <div className="mt-0.5 text-xs text-text-muted">Subscription paused</div>
                       )}
                       {c.statusNote && (
@@ -405,6 +416,12 @@ export default function DirectDebitPage() {
                             >
                               Discard contract
                             </button>
+                            {/* GL-10 (03-Dec-2026): the row menu offers the same actions as Contract Detail — Cancel for a DD Active contract. */}
+                            {c.status === "Active" && !isCancellationPending(c) && can("cancel") && (
+                              <Link href={`/direct-debit/${c.id}#cancel`} className={clsx(item, "flex items-center gap-2 text-status-declined")} data-testid={`row-cancel-${c.id}`}>
+                                Cancel contract <GLTag id="GL-10" />
+                              </Link>
+                            )}
                           </div>
                         );
                       })()}
@@ -440,6 +457,11 @@ export default function DirectDebitPage() {
         </table>
         <div className="border-t border-border-color px-4 py-3 text-sm text-text-secondary">
           Showing {rows.length} of {inView.length} contracts{multiStore ? ` across ${stores.length} stores` : ""}
+          {goLive && hiddenDemo > 0 && (
+            <span className="ml-2 text-xs text-text-muted">
+              · {hiddenDemo} demo contracts not shown in Go-live scope (Credit Card, pause or TBFC). Switch to Full product to see them.
+            </span>
+          )}
         </div>
       </div>
 

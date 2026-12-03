@@ -20,17 +20,29 @@ import { Check, RotateCcw } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import FieldHint from "@/components/directdebit/FieldHint";
 import { useDDConfig, DEFAULT_BE_CONFIG } from "@/lib/dd-config-context";
+import { DD_REFERENCE_CODE } from "@/lib/direct-debit";
+import { DD_STORES } from "@/lib/mock-data";
+import GLTag from "@/components/directdebit/GLTag";
 
 const inputClass =
   "w-full rounded-lg border border-border-color px-3 py-2.5 text-sm font-mono outline-none focus:border-brand-blue";
 
 export default function DDBEConfigModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { beConfig, setBeConfig, resetBeConfig } = useDDConfig();
+  const { beConfig, setBeConfig, resetBeConfig, goLive, config, setConfig } = useDDConfig();
 
   const [draft, setDraft] = useState(beConfig);
   const [saved, setSaved] = useState(false);
+  // Go-live (GL-02, DD-CFG-2 v1.2): per-MID values the DD Backend sets itself — not on the MA screen.
+  const [lead, setLead] = useState(String(config.minFirstCollectionLeadWorkingDays));
+  const [expiry, setExpiry] = useState(String(config.contractReviewExpiryDays));
+  const leadErr = !/^\d+$/.test(lead.trim()) || Number(lead) > 30 ? "Enter a whole number between 0 and 30." : null;
+  const expiryErr = !/^\d+$/.test(expiry.trim()) || Number(expiry) < 1 || Number(expiry) > 30 ? "Enter a whole number between 1 and 30." : null;
 
   function save() {
+    if (goLive) {
+      if (leadErr || expiryErr) return;
+      setConfig({ minFirstCollectionLeadWorkingDays: Number(lead), contractReviewExpiryDays: Number(expiry) });
+    }
     setBeConfig(draft);
     setSaved(true);
     setTimeout(() => setSaved(false), 1500);
@@ -62,6 +74,35 @@ export default function DDBEConfigModal({ open, onClose }: { open: boolean; onCl
           locally in this browser across refreshes (use Reset to defaults above to clear them).
         </p>
 
+        {goLive && (
+          <div className="mb-6 rounded-lg border border-sky-300 bg-sky-50/50 px-4 py-3.5" data-testid="be-per-mid">
+            <div className="mb-1 flex items-center gap-2 text-[13.5px] font-semibold text-text-primary">
+              Per-MID settings set by the DD Backend <GLTag id="GL-02" />
+            </div>
+            <div className="mb-3 text-[12px] leading-relaxed text-text-muted">
+              MID {DD_STORES[0].id}. The DD Backend stores each MID&apos;s configuration (saved from the Direct Debit screen in MA).
+              These three values are not on that screen: the Backend sets them when it creates the record, and the DD Backend team changes lead time and review expiry when Product asks.
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-text-muted">Reference code</label>
+                <div className={`${inputClass} bg-white text-text-muted`} data-testid="be-ref-code">{DD_REFERENCE_CODE}</div>
+                <div className="mt-1 text-[11px] text-text-muted">Assigned when the record is created. Unique, never changes.</div>
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-text-muted">First-collection lead time (working days)</label>
+                <input value={lead} onChange={(e) => setLead(e.target.value)} className={`${inputClass} bg-white ${leadErr ? "border-status-declined" : ""}`} data-testid="be-lead" />
+                <div className={`mt-1 text-[11px] ${leadErr ? "text-status-declined" : "text-text-muted"}`}>{leadErr ?? "Default 4 · 0–30"}</div>
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-text-muted">Contract review expiry (days)</label>
+                <input value={expiry} onChange={(e) => setExpiry(e.target.value)} className={`${inputClass} bg-white ${expiryErr ? "border-status-declined" : ""}`} data-testid="be-expiry" />
+                <div className={`mt-1 text-[11px] ${expiryErr ? "text-status-declined" : "text-text-muted"}`}>{expiryErr ?? "Default 7 · 1–30"}</div>
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="mb-6 rounded-lg border border-border-color bg-page-bg px-4 py-3.5">
           <div className="mb-1 text-[13.5px] font-semibold text-text-primary">Username &amp; Password</div>
           <div className="mb-3 text-[12px] leading-relaxed text-text-muted">
@@ -69,9 +110,11 @@ export default function DDBEConfigModal({ open, onClose }: { open: boolean; onCl
             <span className="font-semibold text-text-secondary">
               These credentials are tied to OIC
             </span>{" "}
-            — this pair is used when PGW Config in MA has &quot;Geidea OIC&quot; selected. A
+            {goLive
+              ? "— one login per OIC; the Geidea OIC's pair is shown."
+              : <>— this pair is used when PGW Config in MA has &quot;Geidea OIC&quot; selected. A
             merchant on &quot;Merchant OIC&quot; authenticates with its own credentials instead
-            (captured on that screen, not here).
+            (captured on that screen, not here).</>}
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -98,6 +141,7 @@ export default function DDBEConfigModal({ open, onClose }: { open: boolean; onCl
           </div>
         </div>
 
+        {!goLive && (<>
         <div className="mb-2 rounded-lg border border-border-color bg-page-bg px-4 py-3.5">
           <div className="mb-1 flex items-center gap-1.5 text-[13.5px] font-semibold text-text-primary">
             Card Encryption Public Key <FieldHint k="be.cardKey" />
@@ -124,6 +168,7 @@ export default function DDBEConfigModal({ open, onClose }: { open: boolean; onCl
           inbound flow that would need one to decrypt. Worth adding if DDS&apos;s own
           forthcoming encryption change introduces one.
         </div>
+        </>)}
 
         <div className="flex items-center justify-between">
           <button

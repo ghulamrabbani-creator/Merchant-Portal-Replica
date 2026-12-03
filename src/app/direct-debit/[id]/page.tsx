@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useMemo, useState } from "react";
+import { use, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -73,6 +73,7 @@ import Modal from "@/components/ui/Modal";
 import CollectionTable from "@/components/directdebit/CollectionTable";
 import AmendScheduleModal from "@/components/directdebit/AmendScheduleModal";
 import FieldHint from "@/components/directdebit/FieldHint";
+import GLTag from "@/components/directdebit/GLTag";
 import CancellationEmailsPreview from "@/components/directdebit/CancellationEmails";
 import { STORE_NAME } from "@/lib/mock-data";
 import { DDSubscriptionStatus, DirectDebitContract, DirectDebitOccurrence } from "@/lib/types";
@@ -128,8 +129,17 @@ export default function ContractDetailPage({ params }: { params: Promise<{ id: s
   return <ContractDetail key={contract.id} c={contract} />;
 }
 
+// GL-10 (03-Dec-2026): the list's row menu links here with #cancel to open the Cancel pop-up.
+const subscribeHash = (cb: () => void) => {
+  window.addEventListener("hashchange", cb);
+  return () => window.removeEventListener("hashchange", cb);
+};
+const wantsCancelFromHash = () => window.location.hash === "#cancel";
+
 function ContractDetail({ c }: { c: DirectDebitContract }) {
-  const { config, can } = useDDConfig();
+  const { config, can, goLive } = useDDConfig();
+  const hashCancel = useSyncExternalStore(subscribeHash, wantsCancelFromHash, () => false);
+  const [hashCancelHandled, setHashCancelHandled] = useState(false);
   useContractsVersion(); // re-render after Discard / Resend / Edit notes
 
   // Local, in-memory copy so Pause/Resume/Retry/Amend can update the view without mutating the
@@ -146,7 +156,7 @@ function ContractDetail({ c }: { c: DirectDebitContract }) {
   const [amendNotice, setAmendNotice] = useState<string | null>(null);
   const [resendNotice, setResendNotice] = useState<string | null>(null);
   const resendCount = c.signingNotificationCount ?? 0;
-  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelOpenState, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [cancelComments, setCancelComments] = useState("");
   const [cancelPause, setCancelPause] = useState(false);
@@ -154,7 +164,8 @@ function ContractDetail({ c }: { c: DirectDebitContract }) {
 
   const summary = useMemo(() => {
     const paid = occurrences.filter((o) => o.status === "Paid");
-    const failed = occurrences.filter(isUnrecoveredFailure); // rolled-over failures are counted where the amount went
+    // Go-live GL-24: every failed collection, including rolled-over ones. Full product: rolled-over failures are counted where the amount went.
+    const failed = occurrences.filter((o) => (goLive ? o.status === "Failed" : isUnrecoveredFailure(o)));
     const scheduled = occurrences.filter((o) => o.status === "Scheduled");
     const collected = paid.reduce((sum, o) => sum + o.amount, 0);
     const outstanding = outstandingAmount(occurrences);
@@ -162,7 +173,7 @@ function ContractDetail({ c }: { c: DirectDebitContract }) {
     const next = nextCollection(occurrences) ?? (c.status === "Active" ? undefined : scheduled[0]);
     const last = previousCollection(occurrences);
     return { paid, failed, scheduled, collected, outstanding, next, last };
-  }, [occurrences, c.status]);
+  }, [occurrences, c.status, goLive]);
 
   const liveRolloverRemaining = Math.max(0, c.rolloversAllowed - rolloverStreakUsed(occurrences));
 
@@ -184,6 +195,12 @@ function ContractDetail({ c }: { c: DirectDebitContract }) {
   const cxSigned = isCancellationSigned(c);
   const cxResendWhy = cxPending ? cancelResendBlockedReason(c, can("cancel")) : null;
   const cancelValid = !!cancelReason && (cancelReason !== "P99" || cancelComments.trim().length > 0);
+  const cancelOpen = cancelOpenState || (hashCancel && !hashCancelHandled && c.status === "Active" && !cxPending && can("cancel"));
+  function closeCancel() {
+    setCancelOpen(false);
+    setHashCancelHandled(true);
+    if (window.location.hash === "#cancel") window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  }
 
   return (
     <div>
@@ -205,7 +222,7 @@ function ContractDetail({ c }: { c: DirectDebitContract }) {
               <h1 className="text-2xl font-bold text-text-primary">{c.merchantRef}</h1>
               <StatusDot status={contractStatusLabel(c)} />
               <FieldHint k="view.status" value={contractStatusLabel(c)} />
-              {subscriptionStatus === "Paused" && (
+              {!goLive && subscriptionStatus === "Paused" && (
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-status-pending px-2.5 py-1 text-xs font-medium text-status-pending">
                   <PauseCircle size={12} />
                   Subscription paused
@@ -239,6 +256,7 @@ function ContractDetail({ c }: { c: DirectDebitContract }) {
                   Resend signing link
                 </button>
                 <FieldHint k="act.resend" value={`signing_notification_count = ${resendCount}`} />
+                <GLTag id="GL-08" />
               </span>
             </>
           )}
@@ -252,6 +270,7 @@ function ContractDetail({ c }: { c: DirectDebitContract }) {
               Discard
             </button>
           )}
+          {!discardWhy && <GLTag id="GL-10" />}
           {c.status === "Active" && (
             <span className="inline-flex items-center gap-1">
               <button
@@ -278,7 +297,7 @@ function ContractDetail({ c }: { c: DirectDebitContract }) {
               <FieldHint k="act.amend" />
             </span>
           )}
-          {c.status === "Active" && (
+          {!goLive && c.status === "Active" && (
             <span className="inline-flex items-center gap-1">
               {subscriptionStatus === "Active" ? (
                 <button
@@ -325,6 +344,7 @@ function ContractDetail({ c }: { c: DirectDebitContract }) {
                 <Ban size={15} />
                 Cancel contract
               </button>
+              <GLTag id={["GL-10", "GL-18"]} />
             </span>
           )}
           <a
@@ -381,13 +401,15 @@ Customer: ${c.customerName}`)}`}
           </div>
           <div className="text-[13px] text-text-secondary">
             Reason: {cancelReasonLabel(cx.reasonCode)} ({cx.reasonCode}){cx.comments ? ` — ${cx.comments}` : ""} · Requested by {cx.requestedBy}, {cx.requestedAt}
-            {cx.pausedByCancellation ? " · collections paused at the same time" : ""}
+            {!goLive && cx.pausedByCancellation ? " · collections paused at the same time" : ""}
             {cx.signedAt ? ` · signed by the customer ${cx.signedAt}` : ""}
             {cx.stage === "rejected" && cx.rejectReason ? ` · ${cx.rejectReason}` : ""}
           </div>
           {cx.stage === "awaiting_customer" && (
             <div className="mt-1.5 text-[13px]">
-              {subscriptionStatus === "Paused" ? (
+              {goLive ? (
+                <b>Payment collection will continue until the customer signs the cancellation.</b>
+              ) : subscriptionStatus === "Paused" ? (
                 <b>Collections are paused.</b>
               ) : (
                 <>
@@ -399,7 +421,7 @@ Customer: ${c.customerName}`)}`}
           )}
           {cx.stage === "with_bank" && (
             <div className="mt-1.5 text-[13px]">
-              The customer signed the cancellation. No collections are sent while the bank decides (up to 1 working day); Pause / Resume, Amend and Retry are disabled.
+              The customer signed the cancellation. No collections are sent while the bank decides (up to 1 working day); {goLive ? "Amend and Retry are disabled." : "Pause / Resume, Amend and Retry are disabled."}
             </div>
           )}
           {cx.stage === "rejected" && (
@@ -508,13 +530,14 @@ Customer: ${c.customerName}`)}`}
         </div>
       )}
 
-      {c.pausedNote && subscriptionStatus === "Paused" && (
+      {!goLive && c.pausedNote && subscriptionStatus === "Paused" && (
         <div className="mb-5 rounded-lg border border-status-pending bg-status-pending/10 px-4 py-2.5 text-sm text-text-primary">
           {c.pausedNote}
         </div>
       )}
 
-      <div className="mb-2 flex gap-3">
+      <div className="relative mb-2 flex gap-3">
+        <GLTag id="GL-10" className="absolute -top-2 right-2 z-10" />
         <StatCard label="Customer" value={c.customerName} sub={c.customerIdNumber} />
         <StatCard
           label="Successful Collections"
@@ -524,7 +547,7 @@ Customer: ${c.customerName}`)}`}
         <StatCard
           label="Failed Collections"
           value={formatMoneyAED(summary.failed.reduce((sum, o) => sum + o.amount, 0))}
-          sub={`${summary.failed.length} of ${occurrences.length} installments (final, not rolled over)`}
+          sub={`${summary.failed.length} of ${occurrences.length} installments${goLive ? " (incl. rolled over)" : " (final, not rolled over)"}`}
         />
         <StatCard
           label="Outstanding"
@@ -545,7 +568,7 @@ Customer: ${c.customerName}`)}`}
             <Field label={c.customerIdType} value={c.customerIdNumber} hint="view.emiratesId" />
             <Field label="Email / mobile" value={`${email} · ${mobile}`} hint="create.customerEmail" />
             {/* v2.6: the merchant reference is the DDS reference; the Central Bank reference appears once DD Active. */}
-            <Field label="Merchant reference" value={c.merchantRef} hint="view.merchantRef" />
+            <Field label={<>Merchant reference <GLTag id="GL-04" /></>} value={c.merchantRef} hint="view.merchantRef" />
             <Field
               label="Central Bank reference"
               value={centralBankRef(c) ?? <span className="text-text-muted">Issued once the contract is DD Active</span>}
@@ -567,7 +590,7 @@ Customer: ${c.customerName}`)}`}
               hint="view.minMax"
             />
             <Field
-              label="Payment method"
+              label={<>Payment method <GLTag id="GL-22" /></>}
               hint="view.instrument"
               value={
                 c.maskedInstrumentRef ? (
@@ -652,6 +675,7 @@ Customer: ${c.customerName}`)}`}
         {c.cancelledNote && <div className="mt-2 text-xs text-text-muted">{c.cancelledNote}</div>}
       </Section>
 
+      {!goLive && (
       <Section title="Activity history" right={<History size={16} className="text-text-muted" />}>
         {c.activity && c.activity.length > 0 ? (
           <ul className="mt-1 divide-y divide-border-color text-sm" data-testid="activity">
@@ -672,6 +696,7 @@ Customer: ${c.customerName}`)}`}
           <div className="py-1 text-sm text-text-muted">{c.createdOn} · Merchant user · Contract created</div>
         )}
       </Section>
+      )}
 
       {amendOpen && (
         <AmendScheduleModal
@@ -696,7 +721,7 @@ Customer: ${c.customerName}`)}`}
         />
       )}
 
-      <Modal open={cancelOpen} onClose={() => setCancelOpen(false)}>
+      <Modal open={cancelOpen} onClose={closeCancel}>
         <div className="p-8" data-testid="cancel-dialog">
           <h2 className="mb-2 text-xl font-bold text-text-primary">Cancel contract {c.merchantRef}?</h2>
           <p className="mb-4 text-sm text-text-secondary">
@@ -728,15 +753,23 @@ Customer: ${c.customerName}`)}`}
             data-testid="cancel-comments"
           />
           <div className="mb-3 rounded-lg border border-status-pending bg-status-pending/10 px-3.5 py-2.5 text-[13px] text-text-primary" data-testid="cancel-note">
-            <b>Note:</b> Until the customer accepts the cancellation, payment collection will continue. If you want collections to stop now, pause the subscription.
+            {goLive ? (
+              <>
+                <b>Note:</b> Payment collection will continue until the customer signs the cancellation. <GLTag id="GL-18" />
+              </>
+            ) : (
+              <>
+                <b>Note:</b> Until the customer accepts the cancellation, payment collection will continue. If you want collections to stop now, pause the subscription.
+              </>
+            )}
           </div>
-          {subscriptionStatus === "Active" && can("pauseResume") && (
+          {!goLive && subscriptionStatus === "Active" && can("pauseResume") && (
             <label className="mb-3 flex items-center gap-2 text-sm text-text-primary">
               <input type="checkbox" checked={cancelPause} onChange={(e) => setCancelPause(e.target.checked)} data-testid="cancel-pause" />
               Also pause collections now
             </label>
           )}
-          {subscriptionStatus === "Paused" && (
+          {!goLive && subscriptionStatus === "Paused" && (
             <div className="mb-3 text-[13px] text-text-secondary">Collections are already paused and stay paused.</div>
           )}
           <div className="mb-6 flex items-start gap-2 text-[13px] text-status-declined">
@@ -744,16 +777,16 @@ Customer: ${c.customerName}`)}`}
             A cancellation request can&apos;t be withdrawn. The customer must sign it with UAE PASS before the bank cancels the direct debit.
           </div>
           <div className="flex justify-end gap-3">
-            <button onClick={() => setCancelOpen(false)} className="rounded-lg border border-border-color px-5 py-2.5 text-sm font-medium">
+            <button onClick={closeCancel} className="rounded-lg border border-border-color px-5 py-2.5 text-sm font-medium">
               Keep contract
             </button>
             <button
               disabled={!cancelValid}
               onClick={() => {
-                const pause = cancelPause && subscriptionStatus === "Active";
+                const pause = !goLive && cancelPause && subscriptionStatus === "Active";
                 setCancelNotice(requestCancellation(c.id, cancelReason, cancelComments.trim(), pause));
                 if (pause) setSubscriptionStatus("Paused");
-                setCancelOpen(false);
+                closeCancel();
               }}
               className="rounded-lg bg-status-declined px-5 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
               data-testid="cancel-confirm"

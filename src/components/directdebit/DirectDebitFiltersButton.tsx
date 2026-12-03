@@ -11,6 +11,8 @@ import clsx from "clsx";
 import Modal from "@/components/ui/Modal";
 import { DD_STATUS_FILTER, DDStatusFilterKey } from "@/lib/direct-debit";
 import { DD_OFFERED_FREQUENCIES, DDFrequency, DDInstrumentType } from "@/lib/types";
+import { useDDConfig } from "@/lib/dd-config-context";
+import GLTag from "@/components/directdebit/GLTag";
 
 export interface DDListFilters {
   statuses: DDStatusFilterKey[];
@@ -52,6 +54,9 @@ export default function DirectDebitFiltersButton({ value, onApply }: { value: DD
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DDListFilters>(value);
   const count = value.statuses.length + value.frequencies.length + value.instruments.length;
+  const { goLive } = useDDConfig();
+  // Go-live (GL-09 / GL-23): no Awaiting Customer Details (TBFC is Phase 2); no instrument filter (bank account only).
+  const statusOptions = goLive ? DD_STATUS_FILTER.filter((x) => x.status !== "Awaiting Customer Details") : DD_STATUS_FILTER;
 
   return (
     <>
@@ -71,9 +76,9 @@ export default function DirectDebitFiltersButton({ value, onApply }: { value: DD
           <h2 className="mb-6 text-xl font-bold text-text-primary">Filters</h2>
 
           <div className="mb-6">
-            <div className="mb-2 text-sm font-semibold text-text-primary">Contract status</div>
+            <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-text-primary">Contract status <GLTag id={["GL-09", "GL-23"]} /></div>
             <div className="flex flex-wrap gap-2">
-              {DD_STATUS_FILTER.map(({ status, label }) => (
+              {statusOptions.map(({ status, label }) => (
                 <Chip
                   key={status}
                   label={label}
@@ -94,6 +99,7 @@ export default function DirectDebitFiltersButton({ value, onApply }: { value: DD
             </div>
           </div>
 
+          {!goLive && (
           <div className="mb-8">
             <div className="mb-2 text-sm font-semibold text-text-primary">Payment instrument</div>
             <div className="flex flex-wrap gap-2">
@@ -102,6 +108,7 @@ export default function DirectDebitFiltersButton({ value, onApply }: { value: DD
               ))}
             </div>
           </div>
+          )}
 
           <div className="flex items-center justify-end gap-4">
             <button onClick={() => setDraft(EMPTY_FILTERS)} className="text-sm font-medium text-text-secondary">

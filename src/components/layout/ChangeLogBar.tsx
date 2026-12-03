@@ -5,6 +5,7 @@ import Modal from "@/components/ui/Modal";
 import { LAST_UPDATED, CHANGELOG } from "@/lib/changelog";
 import PGWConfigModal from "@/components/directdebit/PGWConfigModal";
 import DDBEConfigModal from "@/components/directdebit/DDBEConfigModal";
+import MADDConfigModal from "@/components/directdebit/MADDConfigModal";
 import ResetTestDataModal from "@/components/directdebit/ResetTestDataModal";
 import { useDDConfig } from "@/lib/dd-config-context";
 
@@ -17,11 +18,32 @@ export default function ChangeLogBar() {
   const [pgwConfigOpen, setPgwConfigOpen] = useState(false);
   const [beConfigOpen, setBeConfigOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
-  const { devHints, setDevHints } = useDDConfig();
+  const { devHints, setDevHints, goLive, setScope } = useDDConfig();
 
   return (
     <>
       <div className="flex h-9 w-full shrink-0 items-center justify-center gap-2.5 bg-black px-4 text-[12.5px] font-medium text-red-400">
+        {/* Prototype scope (03-Dec-2026): Go-live shows only the go-live scope (Go-live Checklist
+            GL-01..GL-26, items labelled GL-xx); Full product shows every feature built here. */}
+        <span className="flex items-center overflow-hidden rounded border border-red-400/50" data-testid="scope-switch">
+          <button
+            onClick={() => setScope("golive")}
+            className={`px-2 py-px ${goLive ? "bg-sky-500 font-bold text-white" : "text-red-300 hover:text-red-200"}`}
+            title="Show only what goes live (Go-live Checklist GL-01 to GL-26)"
+            data-testid="scope-golive"
+          >
+            Go-live
+          </button>
+          <button
+            onClick={() => setScope("full")}
+            className={`px-2 py-px ${!goLive ? "bg-red-500 font-bold text-white" : "text-red-300 hover:text-red-200"}`}
+            title="Show every feature built in this prototype, including those not in the go-live scope"
+            data-testid="scope-full"
+          >
+            Full product
+          </button>
+        </span>
+        <span className="text-red-400/40">|</span>
         <span>Last update date: {LAST_UPDATED}</span>
         <span className="text-red-400/40">|</span>
         <button
@@ -35,7 +57,7 @@ export default function ChangeLogBar() {
           onClick={() => setPgwConfigOpen(true)}
           className="underline underline-offset-2 hover:text-red-300"
         >
-          PGW Config in MA
+          {goLive ? "DD Config in MA" : "PGW Config in MA"}
         </button>
         <span className="text-red-400/40">|</span>
         <button
@@ -101,9 +123,10 @@ export default function ChangeLogBar() {
           on the un-hydrated default. Mounting on open instead means the initializer runs at
           click time, well after hydration has settled, so it always seeds from the real
           current — and correctly persisted — config. */}
-      {pgwConfigOpen && (
+      {pgwConfigOpen && !goLive && (
         <PGWConfigModal open={pgwConfigOpen} onClose={() => setPgwConfigOpen(false)} />
       )}
+      {pgwConfigOpen && goLive && <MADDConfigModal open={pgwConfigOpen} onClose={() => setPgwConfigOpen(false)} />}
       {beConfigOpen && <DDBEConfigModal open={beConfigOpen} onClose={() => setBeConfigOpen(false)} />}
       {resetOpen && <ResetTestDataModal open={resetOpen} onClose={() => setResetOpen(false)} />}
     </>

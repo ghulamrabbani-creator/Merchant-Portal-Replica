@@ -71,7 +71,21 @@ export interface DDMerchantConfig {
   // Per-action toggles (S1 §4), all default true. The Backend returns 403 ACTION_NOT_ALLOWED for
   // an action whose toggle is off; the portal hides/disables the matching button.
   actions: DDActionToggles;
+  // ---- Added 03-Dec-2026 — DD-CFG-APM / DD-CFG-2 v1.2 (go-live configuration) ----
+  // OIC entered on the MA Direct Debit screen (dummy Geidea OIC by default).
+  oicId: string;
+  // Stored for a later phase, not used by any screen yet.
+  suppressMerchantNotification: boolean;
+  rolloverEnabled: boolean;
+  // Merchant data read from MA (read-only on the screen). Dummy values.
+  maMcc: string;
+  maLegalName: string;
+  maTradingName: string;
 }
+
+/** Prototype scope (03-Dec-2026): "golive" shows only what goes live (Go-live Checklist GL-01..GL-26);
+ *  "full" shows every feature built in this prototype. */
+export type DDScope = "golive" | "full";
 
 export interface DDActionToggles {
   allowCreateContract: boolean;
@@ -117,6 +131,12 @@ export const DEFAULT_MERCHANT_CONFIG: DDMerchantConfig = {
   contractReviewExpiryDays: 7,
   suppressCustomerNotifications: false,
   actions: DEFAULT_ACTION_TOGGLES,
+  oicId: "560000001",
+  suppressMerchantNotification: false,
+  rolloverEnabled: true,
+  maMcc: "6513",
+  maLegalName: "Acme Retail LLC",
+  maTradingName: "Acme Retail",
 };
 
 export const DEFAULT_BE_CONFIG: DDBackendConfig = {
@@ -255,6 +275,9 @@ const merchantStore = createLocalStorageStore(STORAGE_KEY, DEFAULT_MERCHANT_CONF
 const roleStore = createLocalStorageStore<{ role: DDRole }>(STORAGE_KEY_ROLE, { role: "admin" });
 const beStore = createLocalStorageStore(STORAGE_KEY_BE, DEFAULT_BE_CONFIG);
 const devHintsStore = createLocalStorageStore(STORAGE_KEY_DEV_HINTS, { on: false });
+// Prototype scope switch (03-Dec-2026). Go-live by default.
+const STORAGE_KEY_SCOPE = "mpr:dd-scope:v1";
+const scopeStore = createLocalStorageStore<{ scope: DDScope }>(STORAGE_KEY_SCOPE, { scope: "golive" });
 
 interface DDConfigContextValue {
   config: DDMerchantConfig;
@@ -271,6 +294,9 @@ interface DDConfigContextValue {
   setRole: (r: DDRole) => void;
   /** Does the current user's role carry this permission? Every action permission requires View. */
   can: (p: DDPermission) => boolean;
+  /** Prototype scope (03-Dec-2026): true = show only the go-live scope. */
+  goLive: boolean;
+  setScope: (s: DDScope) => void;
 }
 
 const DDConfigContext = createContext<DDConfigContextValue | null>(null);
@@ -284,7 +310,11 @@ export function DDConfigProvider({ children }: { children: ReactNode }) {
   const beConfig = useSyncExternalStore(beStore.subscribe, beStore.getSnapshot, beStore.getServerSnapshot);
   const roleState = useSyncExternalStore(roleStore.subscribe, roleStore.getSnapshot, roleStore.getServerSnapshot);
   const rolePerms = DD_ROLES.find((r) => r.role === roleState.role)?.perms ?? DD_ROLES[0].perms;
-  const can = (p: DDPermission) => rolePerms.includes("view") && rolePerms.includes(p);
+  const scopeState = useSyncExternalStore(scopeStore.subscribe, scopeStore.getSnapshot, scopeStore.getServerSnapshot);
+  const goLive = scopeState.scope === "golive";
+  // Go-live scope: no pause/resume and no bulk upload (GL list), so the role never carries them.
+  const can = (p: DDPermission) =>
+    rolePerms.includes("view") && rolePerms.includes(p) && !(goLive && (p === "pauseResume" || p === "bulkMaker" || p === "bulkChecker"));
   // Back-compat: screens still read config.actions.* — it is now DERIVED from the user's role,
   // not stored per merchant. Cancel is not in the MVP (US-21 placeholder) so it is always false.
   const derivedConfig: DDMerchantConfig = {
@@ -302,6 +332,8 @@ export function DDConfigProvider({ children }: { children: ReactNode }) {
     // MVP always uses Geidea's OIC; the notification-suppression switch is Phase 2 (hidden).
     oicMode: "geidea",
     suppressCustomerNotifications: false,
+    // Go-live (GL-03): Credit Card is never offered and bulk upload is not live.
+    ...(goLive ? { disableCreditCard: true, enableBulkUpload: false } : {}),
   };
   const devHintsState = useSyncExternalStore(
     devHintsStore.subscribe,
@@ -355,6 +387,8 @@ export function DDConfigProvider({ children }: { children: ReactNode }) {
         role: roleState.role,
         setRole: (r: DDRole) => roleStore.set({ role: r }),
         can,
+        goLive,
+        setScope: (sc: DDScope) => scopeStore.set({ scope: sc }),
       }}
     >
       {children}

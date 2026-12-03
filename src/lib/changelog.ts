@@ -15,7 +15,7 @@ export interface ChangelogEntry {
   description: string;
 }
 
-export const LAST_UPDATED = "26 Nov 2026";
+export const LAST_UPDATED = "03 Dec 2026";
 
 // Full history below covers Direct Debit specifically, back to its first release on the portal
 // (01 Sep 2026) — compiled 09 Sep 2026 from the repo's commit history across every session so far.
@@ -27,6 +27,11 @@ export const LAST_UPDATED = "26 Nov 2026";
 // pass on GitHub. Corrected back to match the actual shipped code (customer picks under TBFC,
 // confirmed live by Rabbani on 10-Sep-2026) rather than silently left stale.
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    date: "03 Dec 2026",
+    description:
+      "Go-live scope. (1) New switch in this bar: Go-live (default) shows only what goes live per the Go-live Checklist on the Feature Lab (GL-01 to GL-26); Full product shows every feature built here. In Go-live, each changed element carries a GL-xx tag that links to the checklist. (2) Go-live hides pause/resume, bulk upload, payout status, activity history, TBFC and Credit Card; demo contracts that show Credit Card, pause or TBFC are left out of the list (the footer says how many). (3) \"DD Config in MA\" replaces PGW Config in MA (GL-01, story DD-CFG-APM v1.2): enable, OIC (dummy 560000001), Disable credit card (always on), Maximum contract amount, three later-phase toggles (suppress merchant notification, bulk upload, rollover), and read-only MA data (merchant ID, store ID, MCC, legal and trading name); shows the POST /direct-debit/v1/configuration body. Reference code, lead time and review expiry moved to DD BE Config (GL-02). (4) Collections (GL-13 to GL-15): rollover shows under the Failed status (Rolled over / Rollover exhausted); Retry only when allowed, with its deadline next to it; retries used shown once; bounce memo on every Rejected or Failed collection; Rolled Over, Retry Deadline and Payout Status columns hidden. (5) Cancel (GL-18): pop-up says payment collection continues until the customer signs; no pause option. Row menu offers Cancel contract for DD Active (GL-10). (6) Failed figures count every failed collection, including rolled over (GL-24). (7) Search: Merchant Ref, Customer Name, Emirates ID (GL-23); status filter without Awaiting Customer Details (GL-09).",
+  },
   {
     date: "26 Nov 2026",
     description:

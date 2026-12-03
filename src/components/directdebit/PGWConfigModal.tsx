@@ -68,7 +68,7 @@ function toDraft(c: DDMerchantConfig): Draft {
 }
 const num = (s: string) => Number(s.replace(/,/g, "").trim());
 
-const CSS = `
+export const GX_CSS = `
 @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap');
 .gx{--blue:#2F8CFF;--ink:#1f2d3d;--sub:#5f6b7a;--muted:#8a94a3;--line:#e6e9ee;--page:#e4e4e4;--pill:#f3f3f3;--red:#e03a3a;--amber:#9a6a00;--amber-bg:#fff6e0;--toggle-off:#c4c4c4;--orange:#f26a21;
   position:fixed;inset:0;z-index:60;background:rgba(15,23,42,.45);font-family:Montserrat,"Segoe UI",Arial,sans-serif;color:var(--ink);font-size:13px;overflow:auto;display:flex;align-items:flex-start;justify-content:center;padding:4vh 16px}
@@ -123,7 +123,7 @@ const CSS = `
 @media (prefers-reduced-motion:reduce){.gx .tg::after{transition:none}.gx .tabstrip{scroll-behavior:auto}}
 `;
 
-function Toggle({ on, onClick, label, testId }: { on: boolean; onClick: () => void; label: string; testId?: string }) {
+export function Toggle({ on, onClick, label, testId }: { on: boolean; onClick: () => void; label: string; testId?: string }) {
   return (
     <button type="button" className={`tg${on ? " on" : ""}`} onClick={onClick} role="switch" aria-checked={on} aria-label={label} data-testid={testId} />
   );
@@ -223,7 +223,7 @@ function ConfigScreen({ onClose }: { onClose: () => void }) {
   return createPortal(
     <div className="gx" role="dialog" aria-modal="true" aria-labelledby="gx-title" data-testid="pgw-config-screen"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <style>{CSS}</style>
+      <style>{GX_CSS}</style>
       <div className="mdl">
             <div className="mhead">
               <h2 id="gx-title">Payment Gateway Configuration</h2>

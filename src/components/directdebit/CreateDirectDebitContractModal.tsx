@@ -52,6 +52,7 @@ import {
 import { directDebitContracts, DD_STORES } from "@/lib/mock-data";
 import { saveCreatedContract, useAllContracts } from "@/lib/dd-contract-store";
 import FieldHint, { DevHintsFloatingToggle } from "@/components/directdebit/FieldHint";
+import GLTag from "@/components/directdebit/GLTag";
 import { HintKey } from "@/lib/dd-field-map";
 
 type Step = 1 | 2 | 3 | 4;
@@ -544,7 +545,7 @@ export default function CreateDirectDebitContractModal({
               </div>
 
               <div className="mb-4">
-                <Label hint="create.merchantReference" hintValue={JSON.stringify(merchantRef)}>Merchant reference number</Label>
+                <Label hint="create.merchantReference" hintValue={JSON.stringify(merchantRef)} gl="GL-04">Merchant reference number</Label>
                 <div className="flex max-w-sm items-stretch">
                   <span
                     className="flex items-center rounded-l-lg border border-r-0 border-border-color bg-page-bg px-3 font-mono text-sm text-text-secondary"
@@ -568,7 +569,7 @@ export default function CreateDirectDebitContractModal({
               </div>
 
               <div className="mb-4">
-                <Label hint="create.contractDescription">Contract description</Label>
+                <Label hint="create.contractDescription" gl="GL-04">Contract description</Label>
                 <input
                   value={contractDescription}
                   onChange={(e) => setContractDescription(e.target.value)}
@@ -636,7 +637,7 @@ export default function CreateDirectDebitContractModal({
                 </div>
               </div>
 
-              <Label hint="create.paymentMethodType" hintValue={tbfc ? "absent (TBFC)" : JSON.stringify(effectiveInstrumentType)}>Payment instrument</Label>
+              <Label hint="create.paymentMethodType" hintValue={tbfc ? "absent (TBFC)" : JSON.stringify(effectiveInstrumentType)} gl="GL-03">Payment instrument</Label>
 
               {/* TBFC is Phase 2 (MP Backlog decision 1, 18-Oct-2026): the option is kept in code but not offered. */}
               {TBFC_OFFERED && (
@@ -810,7 +811,7 @@ export default function CreateDirectDebitContractModal({
                   />
                 </div>
                 <div>
-                  <Label hint="create.maxAmount">Max amount (AED)</Label>
+                  <Label hint="create.maxAmount" gl="GL-03">Max amount (AED)</Label>
                   <input
                     type="number"
                     value={maxAmount}
@@ -848,7 +849,7 @@ export default function CreateDirectDebitContractModal({
 
               <div className="mb-4 grid grid-cols-2 gap-3.5">
                 <div>
-                  <Label hint="create.frequency" hintValue={JSON.stringify(collectionFrequency)}>Collection frequency</Label>
+                  <Label hint="create.frequency" hintValue={JSON.stringify(collectionFrequency)} gl="GL-25">Collection frequency</Label>
                   <SelectField
                     value={collectionFrequency}
                     onChange={(v) => setCollectionFrequency(v as DDFrequency)}
@@ -857,7 +858,7 @@ export default function CreateDirectDebitContractModal({
                   <Help>Frequencies more frequent than the ceiling ({frequencyCeiling}) are hidden</Help>
                 </div>
                 <div>
-                  <Label hint="create.firstCollectionDate" hintValue={JSON.stringify(firstCollectionDate)}>First collection date</Label>
+                  <Label hint="create.firstCollectionDate" hintValue={JSON.stringify(firstCollectionDate)} gl="GL-16">First collection date</Label>
                   <input
                     type="date"
                     value={firstCollectionDate}
@@ -1240,16 +1241,20 @@ function Label({
   noMargin,
   hint,
   hintValue,
+  gl,
 }: {
   children: React.ReactNode;
   noMargin?: boolean;
   hint?: HintKey;
   hintValue?: string;
+  /** Go-live Checklist item(s) this field implements (03-Dec-2026). */
+  gl?: string | string[];
 }) {
   return (
     <div className={clsx("flex items-center gap-1.5 text-[12.5px] font-semibold text-text-primary", !noMargin && "mb-1.5")}>
       {children}
       {hint && <FieldHint k={hint} value={hintValue} />}
+      {gl && <GLTag id={gl} />}
     </div>
   );
 }
