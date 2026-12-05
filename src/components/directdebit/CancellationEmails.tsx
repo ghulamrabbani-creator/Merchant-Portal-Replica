@@ -4,6 +4,7 @@
 // Every customer message about a cancellation is EMAIL ONLY (no SMS). English wording is decided;
 // the Arabic version is with Business (S8 open point a). Sent by Geidea on behalf of the merchant.
 
+import GLTag from "@/components/directdebit/GLTag";
 import { useState } from "react";
 import { ChevronDown, ChevronRight, Mail } from "lucide-react";
 import { cancelReasonLabel, maskEmail } from "@/lib/direct-debit";
@@ -25,7 +26,7 @@ export function cancellationEmail(
 ): { subject: string; lines: { text: string; strong?: boolean; tight?: boolean }[] } {
   const hello = { text: `Dear ${c.customerName},` };
   const contract = { text: `Contract: ${c.contractDescription || "—"}`, tight: true };
-  const ref = { text: `Merchant reference: ${c.merchantRef}`, tight: true };
+  const ref = { text: `Reference: ${c.merchantRef}`, tight: true };
   const footer = { text: `This is an automated message from Geidea on behalf of ${merchant}.` };
   if (kind === "request") {
     const reason = c.cancellation ? cancelReasonLabel(c.cancellation.reasonCode) : "—";
@@ -91,13 +92,13 @@ export default function CancellationEmailsPreview({
   const to = maskEmail(c.customerEmail ?? "customer@example.com");
   return (
     <div className="mt-2.5" data-testid="cx-emails">
-      <button
+      <div className="flex items-center gap-1.5"><button
         onClick={() => setOpen((v) => !v)}
         className="flex items-center gap-1.5 text-[12.5px] font-semibold text-brand-blue hover:underline"
       >
         {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         <Mail size={13} /> Customer emails ({kinds.length}) — email only, no SMS
-      </button>
+      </button><GLTag id="GL-08" /></div>
       {open && (
         <div className="mt-2 space-y-2.5">
           {kinds.map((k) => {
@@ -111,7 +112,7 @@ export default function CancellationEmailsPreview({
                     {l.text}
                   </p>
                 ))}
-                <div className="mt-1 text-[11px] text-text-muted">Arabic version: wording with Business (S8 open point a).</div>
+                <div className="mt-1 text-[11px] text-text-muted">Arabic text to be added. Wording: Product Document B11 and S8 section 3.</div>
               </div>
             );
           })}

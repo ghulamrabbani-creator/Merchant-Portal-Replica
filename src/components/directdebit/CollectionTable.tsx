@@ -36,7 +36,7 @@ import {
   sentPaymentRef,
   isTerminalReasonCode,
   parseNiceDate,
-  payoutInfo,
+  payoutInfo, apexPayoutInfo,
   reasonLabel,
   retryDeadline,
   retryEligibility,
@@ -198,7 +198,7 @@ export default function CollectionTable({
         </div>
       );
     }
-    // Go-live (GL-15): a bounce memo on every Rejected or Failed collection, also while retries remain.
+    // Go-live (GL-06): a bounce memo on every Rejected or Failed collection, also while retries remain.
     const memoShown = goLive ? o.status === "Rejected" || o.status === "Failed" : hasBounceMemo(o);
     const memo = memoShown ? (
       <a
@@ -227,7 +227,7 @@ export default function CollectionTable({
     if (o.status !== "Rejected") return memo;
     const e = retryEligibility(contract, subscriptionStatus, occurrences, o, can("retry"), today);
     const count = o.retryCount ?? 0;
-    // Go-live (GL-14): Retry shows only when the Backend says it can be retried (canRetry), with the
+    // Go-live (GL-06): Retry shows only when the Backend says it can be retried (canRetry), with the
     // retry deadline next to it. Never for Failed or Error.
     if (goLive) {
       const d = retryDeadline(contract, occurrences, o.seq);
@@ -245,11 +245,11 @@ export default function CollectionTable({
                 Retry
               </button>
               {d && <span className="text-[11px] text-text-muted" data-testid={`retry-deadline-${o.seq}`}>by {formatDateNice(d)}</span>}
-              <GLTag id="GL-14" />
+              <GLTag id="GL-06" />
             </div>
           )}
           <span className="text-[11px] text-text-muted" data-testid={`retries-used-${o.seq}`}>Retries used: {count} of {RETRY_CAP}</span>
-          {memo && <span className="flex items-center gap-1">{memo}<GLTag id="GL-15" /></span>}
+          {memo && <span className="flex items-center gap-1">{memo}<GLTag id="GL-06" /></span>}
         </div>
       );
     }
@@ -292,7 +292,7 @@ export default function CollectionTable({
               <span className="inline-flex items-center gap-1">
                 Status
                 <FieldHint k="col.status" />
-                <GLTag id="GL-13" />
+                <GLTag id="GL-06" />
               </span>
             </th>
             {!goLive && <H label="Rolled Over" k="col.rolledOver" />}
@@ -301,7 +301,7 @@ export default function CollectionTable({
               <span className="inline-flex items-center gap-1">
                 Payout Status
                 <FieldHint k="col.payoutStatus" />
-                <GLTag id="GL-27" />
+                <GLTag id="GL-10" />
               </span>
             </th>
             <H label="Collected On" k="col.collectedOn" />
@@ -330,7 +330,16 @@ export default function CollectionTable({
               {!goLive && <td className="px-3.5 py-2 text-text-muted">{rolledOverText(contract, o, occurrences)}</td>}
               {!goLive && <td className="px-3.5 py-2 text-[13px]">{deadlineCell(o)}</td>}
               <td className="px-3.5 py-2 text-text-muted" data-testid={`payout-${o.seq}`}>
-                {(() => {
+                {goLive ? (() => {
+                  const p = apexPayoutInfo(o, today);
+                  if (p.state === "none") return p.label;
+                  return (
+                    <div>
+                      <div className={clsx("font-medium", p.state === "paidout" ? "text-status-completed" : "text-status-pending")}>{p.label}</div>
+                      {p.payoutId && <div className="text-[11px] text-text-muted">Payout ID {p.payoutId} · {p.date}</div>}
+                    </div>
+                  );
+                })() : (() => {
                   const p = payoutInfo(o, today);
                   if (p.state === "none") return p.label;
                   return (

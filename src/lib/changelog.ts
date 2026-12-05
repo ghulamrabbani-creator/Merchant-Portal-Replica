@@ -15,7 +15,7 @@ export interface ChangelogEntry {
   description: string;
 }
 
-export const LAST_UPDATED = "03 Dec 2026";
+export const LAST_UPDATED = "05 Dec 2026";
 
 // Full history below covers Direct Debit specifically, back to its first release on the portal
 // (01 Sep 2026) — compiled 09 Sep 2026 from the repo's commit history across every session so far.
@@ -27,6 +27,11 @@ export const LAST_UPDATED = "03 Dec 2026";
 // pass on GitHub. Corrected back to match the actual shipped code (customer picks under TBFC,
 // confirmed live by Rabbani on 10-Sep-2026) rather than silently left stale.
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    date: "05 Dec 2026",
+    description:
+      "Go-live checklist reworked into 10 stories (GL-01 to GL-10); every GL tag renumbered and now opens its item on the checklist. Aligned to the stories: (1) DD BE Config: reference code per MID (random, unique, never changed or reused); lead time and review expiry are global settings for all merchants (GL-02). (2) Contract list shows the IBAN in full and Export (CSV) downloads the list with the full IBAN (GL-05). (3) Next collection = earliest collection not Paid, Failed or Cancelled (GL-05). (4) Payout Status reads as APEX returns it: Payout pending until APEX has a payout, then Paid out with payout ID and date (GL-10). (5) Cancellation emails use \"Reference\" (the reference sent to DDS), as in the Product Document (GL-08).",
+  },
   {
     date: "03 Dec 2026",
     description:

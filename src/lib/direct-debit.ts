@@ -938,6 +938,12 @@ export function nextCollection(occurrences: DirectDebitOccurrence[], today: Date
   return occurrences.find((o) => o.status === "Scheduled" && parseNiceDate(o.dueDate) >= today);
 }
 
+/** Go-live (GL-05, 05-Dec-2026): the next collection is the earliest one that is not Paid, Failed or
+ *  Cancelled (a Rejected collection awaiting retry, or a Submitted one, still counts). */
+export function nextOpenCollection(occurrences: DirectDebitOccurrence[]): DirectDebitOccurrence | undefined {
+  return [...occurrences].sort((a, b) => a.seq - b.seq).find((o) => !["Paid", "Failed", "Cancelled", "Skipped"].includes(o.status));
+}
+
 /** Short merchant-facing label for a sent collection's outcome. */
 export function collectionOutcomeLabel(o: DirectDebitOccurrence): string {
   if (o.paymentStatus === "RPND") return "Retry in progress";
@@ -957,4 +963,20 @@ export function payoutInfo(o: DirectDebitOccurrence, today: Date = ddToday()): {
   if (d < 0) return { label: "Settled", date, state: "settled" };
   if (d === 0) return { label: "Payout today", date, state: "today" };
   return { label: "Pending settlement", date, state: "pending" };
+}
+
+/** Go-live (GL-10, 05-Dec-2026): payout status as the Merchant Portal reads it from APEX Transactions
+ *  Inquiry (MID, scheme DD, terminal 00000000, order ID; matched by interSystemID). Simulation: APEX pays
+ *  the collection out on the next working day after the debit; until then APEX returns no payout for it,
+ *  which the Portal shows as "Payout pending". Payout ID is a sample value. */
+export function apexPayoutInfo(o: DirectDebitOccurrence, today: Date = ddToday()): { label: string; payoutId?: string; date?: string; state: "paidout" | "pending" | "none" } {
+  if (o.status !== "Paid") return { label: "—", state: "none" };
+  const debit = parseNiceDate(o.collectedOn ?? o.dueDate);
+  if (isNaN(debit.getTime())) return { label: "Payout pending", state: "pending" };
+  const payout = addWorkingDays(debit, 1);
+  if (diffDays(today, payout) < 0) {
+    const id = String(150000 + ((payout.getFullYear() % 100) * 372 + payout.getMonth() * 31 + payout.getDate()) % 9000);
+    return { label: "Paid out", payoutId: id, date: formatDateNice(payout), state: "paidout" };
+  }
+  return { label: "Payout pending", state: "pending" };
 }

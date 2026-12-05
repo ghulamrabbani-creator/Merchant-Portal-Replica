@@ -32,7 +32,7 @@ export default function DDBEConfigModal({ open, onClose }: { open: boolean; onCl
 
   const [draft, setDraft] = useState(beConfig);
   const [saved, setSaved] = useState(false);
-  // Go-live (GL-02, DD-CFG-2 v1.2): per-MID values the DD Backend sets itself — not on the MA screen.
+  // Go-live (GL-02, 05-Dec-2026): the reference code is per MID; lead time and review expiry are global DD Backend settings.
   const [lead, setLead] = useState(String(config.minFirstCollectionLeadWorkingDays));
   const [expiry, setExpiry] = useState(String(config.contractReviewExpiryDays));
   const leadErr = !/^\d+$/.test(lead.trim()) || Number(lead) > 30 ? "Enter a whole number between 0 and 30." : null;
@@ -75,29 +75,39 @@ export default function DDBEConfigModal({ open, onClose }: { open: boolean; onCl
         </p>
 
         {goLive && (
-          <div className="mb-6 rounded-lg border border-sky-300 bg-sky-50/50 px-4 py-3.5" data-testid="be-per-mid">
-            <div className="mb-1 flex items-center gap-2 text-[13.5px] font-semibold text-text-primary">
-              Per-MID settings set by the DD Backend <GLTag id="GL-02" />
-            </div>
-            <div className="mb-3 text-[12px] leading-relaxed text-text-muted">
-              MID {DD_STORES[0].id}. The DD Backend stores each MID&apos;s configuration (saved from the Direct Debit screen in MA).
-              These three values are not on that screen: the Backend sets them when it creates the record, and the DD Backend team changes lead time and review expiry when Product asks.
-            </div>
-            <div className="grid grid-cols-3 gap-3">
-              <div>
+          <div className="mb-6 space-y-3" data-testid="be-golive">
+            <div className="rounded-lg border border-sky-300 bg-sky-50/50 px-4 py-3.5" data-testid="be-per-mid">
+              <div className="mb-1 flex items-center gap-2 text-[13.5px] font-semibold text-text-primary">
+                Set per MID by the DD Backend <GLTag id="GL-02" />
+              </div>
+              <div className="mb-3 text-[12px] leading-relaxed text-text-muted">
+                MID {DD_STORES[0].id}. The DD Backend stores each MID&apos;s configuration (saved from the Direct Debit screen in MA) and
+                assigns the reference code when it creates the record. Not on the MA screen.
+              </div>
+              <div className="max-w-[220px]">
                 <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-text-muted">Reference code</label>
                 <div className={`${inputClass} bg-white text-text-muted`} data-testid="be-ref-code">{DD_REFERENCE_CODE}</div>
-                <div className="mt-1 text-[11px] text-text-muted">Assigned when the record is created. Unique, never changes.</div>
+                <div className="mt-1 text-[11px] text-text-muted">Random 10000–99999. Unique across MIDs, never changes, never reused.</div>
               </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-text-muted">First-collection lead time (working days)</label>
-                <input value={lead} onChange={(e) => setLead(e.target.value)} className={`${inputClass} bg-white ${leadErr ? "border-status-declined" : ""}`} data-testid="be-lead" />
-                <div className={`mt-1 text-[11px] ${leadErr ? "text-status-declined" : "text-text-muted"}`}>{leadErr ?? "Default 4 · 0–30"}</div>
+            </div>
+            <div className="rounded-lg border border-sky-300 bg-sky-50/50 px-4 py-3.5" data-testid="be-global">
+              <div className="mb-1 flex items-center gap-2 text-[13.5px] font-semibold text-text-primary">
+                Global settings, all merchants <GLTag id="GL-02" />
               </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-text-muted">Contract review expiry (days)</label>
-                <input value={expiry} onChange={(e) => setExpiry(e.target.value)} className={`${inputClass} bg-white ${expiryErr ? "border-status-declined" : ""}`} data-testid="be-expiry" />
-                <div className={`mt-1 text-[11px] ${expiryErr ? "text-status-declined" : "text-text-muted"}`}>{expiryErr ?? "Default 7 · 1–30"}</div>
+              <div className="mb-3 text-[12px] leading-relaxed text-text-muted">
+                One value for every merchant, held in DD Backend configuration and changed without a code change. Not on the MA screen.
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-text-muted">Minimum first-collection lead time (UAE working days)</label>
+                  <input value={lead} onChange={(e) => setLead(e.target.value)} className={`${inputClass} bg-white ${leadErr ? "border-status-declined" : ""}`} data-testid="be-lead" />
+                  <div className={`mt-1 text-[11px] ${leadErr ? "text-status-declined" : "text-text-muted"}`}>{leadErr ?? "Default 4 · 0–30"}</div>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-text-muted">Contract review expiry (days)</label>
+                  <input value={expiry} onChange={(e) => setExpiry(e.target.value)} className={`${inputClass} bg-white ${expiryErr ? "border-status-declined" : ""}`} data-testid="be-expiry" />
+                  <div className={`mt-1 text-[11px] ${expiryErr ? "text-status-declined" : "text-text-muted"}`}>{expiryErr ?? "Default 7 · 1–30"}</div>
+                </div>
               </div>
             </div>
           </div>

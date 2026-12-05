@@ -83,7 +83,7 @@ export interface DDMerchantConfig {
   maTradingName: string;
 }
 
-/** Prototype scope (03-Dec-2026): "golive" shows only what goes live (Go-live Checklist GL-01..GL-26);
+/** Prototype scope (03-Dec-2026): "golive" shows only what goes live (Go-live Checklist GL-01..GL-10);
  *  "full" shows every feature built in this prototype. */
 export type DDScope = "golive" | "full";
 

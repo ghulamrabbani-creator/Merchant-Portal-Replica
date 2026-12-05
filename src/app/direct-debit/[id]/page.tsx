@@ -43,6 +43,7 @@ import {
   isCancellationSigned,
   isUnrecoveredFailure,
   nextCollection,
+  nextOpenCollection,
   previousCollection,
   collectionOutcomeLabel,
   occurrencesAfterCancellation,
@@ -129,7 +130,7 @@ export default function ContractDetailPage({ params }: { params: Promise<{ id: s
   return <ContractDetail key={contract.id} c={contract} />;
 }
 
-// GL-10 (03-Dec-2026): the list's row menu links here with #cancel to open the Cancel pop-up.
+// GL-05 (03-Dec-2026): the list's row menu links here with #cancel to open the Cancel pop-up.
 const subscribeHash = (cb: () => void) => {
   window.addEventListener("hashchange", cb);
   return () => window.removeEventListener("hashchange", cb);
@@ -164,13 +165,13 @@ function ContractDetail({ c }: { c: DirectDebitContract }) {
 
   const summary = useMemo(() => {
     const paid = occurrences.filter((o) => o.status === "Paid");
-    // Go-live GL-24: every failed collection, including rolled-over ones. Full product: rolled-over failures are counted where the amount went.
+    // Go-live GL-05: every failed collection, including rolled-over ones. Full product: rolled-over failures are counted where the amount went.
     const failed = occurrences.filter((o) => (goLive ? o.status === "Failed" : isUnrecoveredFailure(o)));
     const scheduled = occurrences.filter((o) => o.status === "Scheduled");
     const collected = paid.reduce((sum, o) => sum + o.amount, 0);
     const outstanding = outstandingAmount(occurrences);
     // TB-16 / US-17: before activation the first collection is shown as planned.
-    const next = nextCollection(occurrences) ?? (c.status === "Active" ? undefined : scheduled[0]);
+    const next = goLive ? nextOpenCollection(occurrences) : nextCollection(occurrences) ?? (c.status === "Active" ? undefined : scheduled[0]);
     const last = previousCollection(occurrences);
     return { paid, failed, scheduled, collected, outstanding, next, last };
   }, [occurrences, c.status, goLive]);
@@ -256,7 +257,7 @@ function ContractDetail({ c }: { c: DirectDebitContract }) {
                   Resend signing link
                 </button>
                 <FieldHint k="act.resend" value={`signing_notification_count = ${resendCount}`} />
-                <GLTag id="GL-08" />
+                <GLTag id="GL-04" />
               </span>
             </>
           )}
@@ -270,7 +271,7 @@ function ContractDetail({ c }: { c: DirectDebitContract }) {
               Discard
             </button>
           )}
-          {!discardWhy && <GLTag id="GL-10" />}
+          {!discardWhy && <GLTag id="GL-05" />}
           {c.status === "Active" && (
             <span className="inline-flex items-center gap-1">
               <button
@@ -344,7 +345,7 @@ function ContractDetail({ c }: { c: DirectDebitContract }) {
                 <Ban size={15} />
                 Cancel contract
               </button>
-              <GLTag id={["GL-10", "GL-18"]} />
+              <GLTag id="GL-07" />
             </span>
           )}
           <a
@@ -537,7 +538,7 @@ Customer: ${c.customerName}`)}`}
       )}
 
       <div className="relative mb-2 flex gap-3">
-        <GLTag id="GL-10" className="absolute -top-2 right-2 z-10" />
+        <GLTag id="GL-05" className="absolute -top-2 right-2 z-10" />
         <StatCard label="Customer" value={c.customerName} sub={c.customerIdNumber} />
         <StatCard
           label="Successful Collections"
@@ -568,7 +569,7 @@ Customer: ${c.customerName}`)}`}
             <Field label={c.customerIdType} value={c.customerIdNumber} hint="view.emiratesId" />
             <Field label="Email / mobile" value={`${email} · ${mobile}`} hint="create.customerEmail" />
             {/* v2.6: the merchant reference is the DDS reference; the Central Bank reference appears once DD Active. */}
-            <Field label={<>Merchant reference <GLTag id="GL-04" /></>} value={c.merchantRef} hint="view.merchantRef" />
+            <Field label={<>Merchant reference <GLTag id="GL-03" /></>} value={c.merchantRef} hint="view.merchantRef" />
             <Field
               label="Central Bank reference"
               value={centralBankRef(c) ?? <span className="text-text-muted">Issued once the contract is DD Active</span>}
@@ -590,7 +591,7 @@ Customer: ${c.customerName}`)}`}
               hint="view.minMax"
             />
             <Field
-              label={<>Payment method <GLTag id="GL-22" /></>}
+              label={<>Payment method <GLTag id="GL-05" /></>}
               hint="view.instrument"
               value={
                 c.maskedInstrumentRef ? (
@@ -755,7 +756,7 @@ Customer: ${c.customerName}`)}`}
           <div className="mb-3 rounded-lg border border-status-pending bg-status-pending/10 px-3.5 py-2.5 text-[13px] text-text-primary" data-testid="cancel-note">
             {goLive ? (
               <>
-                <b>Note:</b> Payment collection will continue until the customer signs the cancellation. <GLTag id="GL-18" />
+                <b>Note:</b> Payment collection will continue until the customer signs the cancellation. <GLTag id="GL-07" />
               </>
             ) : (
               <>

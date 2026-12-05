@@ -24,12 +24,12 @@ export default function ChangeLogBar() {
     <>
       <div className="flex h-9 w-full shrink-0 items-center justify-center gap-2.5 bg-black px-4 text-[12.5px] font-medium text-red-400">
         {/* Prototype scope (03-Dec-2026): Go-live shows only the go-live scope (Go-live Checklist
-            GL-01..GL-26, items labelled GL-xx); Full product shows every feature built here. */}
+            GL-01..GL-10, items labelled GL-xx); Full product shows every feature built here. */}
         <span className="flex items-center overflow-hidden rounded border border-red-400/50" data-testid="scope-switch">
           <button
             onClick={() => setScope("golive")}
             className={`px-2 py-px ${goLive ? "bg-sky-500 font-bold text-white" : "text-red-300 hover:text-red-200"}`}
-            title="Show only what goes live (Go-live Checklist GL-01 to GL-26)"
+            title="Show only what goes live (Go-live Checklist GL-01 to GL-10)"
             data-testid="scope-golive"
           >
             Go-live

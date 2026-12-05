@@ -545,7 +545,7 @@ export default function CreateDirectDebitContractModal({
               </div>
 
               <div className="mb-4">
-                <Label hint="create.merchantReference" hintValue={JSON.stringify(merchantRef)} gl="GL-04">Merchant reference number</Label>
+                <Label hint="create.merchantReference" hintValue={JSON.stringify(merchantRef)} gl="GL-03">Merchant reference number</Label>
                 <div className="flex max-w-sm items-stretch">
                   <span
                     className="flex items-center rounded-l-lg border border-r-0 border-border-color bg-page-bg px-3 font-mono text-sm text-text-secondary"
@@ -569,7 +569,7 @@ export default function CreateDirectDebitContractModal({
               </div>
 
               <div className="mb-4">
-                <Label hint="create.contractDescription" gl="GL-04">Contract description</Label>
+                <Label hint="create.contractDescription" gl="GL-03">Contract description</Label>
                 <input
                   value={contractDescription}
                   onChange={(e) => setContractDescription(e.target.value)}
@@ -849,7 +849,7 @@ export default function CreateDirectDebitContractModal({
 
               <div className="mb-4 grid grid-cols-2 gap-3.5">
                 <div>
-                  <Label hint="create.frequency" hintValue={JSON.stringify(collectionFrequency)} gl="GL-25">Collection frequency</Label>
+                  <Label hint="create.frequency" hintValue={JSON.stringify(collectionFrequency)} gl="GL-03">Collection frequency</Label>
                   <SelectField
                     value={collectionFrequency}
                     onChange={(v) => setCollectionFrequency(v as DDFrequency)}
@@ -858,7 +858,7 @@ export default function CreateDirectDebitContractModal({
                   <Help>Frequencies more frequent than the ceiling ({frequencyCeiling}) are hidden</Help>
                 </div>
                 <div>
-                  <Label hint="create.firstCollectionDate" hintValue={JSON.stringify(firstCollectionDate)} gl="GL-16">First collection date</Label>
+                  <Label hint="create.firstCollectionDate" hintValue={JSON.stringify(firstCollectionDate)} gl="GL-03">First collection date</Label>
                   <input
                     type="date"
                     value={firstCollectionDate}

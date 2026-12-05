@@ -19,12 +19,12 @@ import GLTag from "@/components/directdebit/GLTag";
 import { outOfGoLiveReason } from "@/lib/dd-scope";
 import { useAllContracts, useHydrated } from "@/lib/dd-contract-store";
 import { HintKey } from "@/lib/dd-field-map";
-import { applyRetryResult, applyRetrySubmitted, collectionOutcomeLabel, contractStatusLabel, formatMoneyAED, isCancellationPending, isUnrecoveredFailure, nextCollection, previousCollection, statusFilterKey } from "@/lib/direct-debit";
+import { applyRetryResult, applyRetrySubmitted, collectionOutcomeLabel, contractStatusLabel, formatMoneyAED, isCancellationPending, isUnrecoveredFailure, nextCollection, nextOpenCollection, previousCollection, statusFilterKey } from "@/lib/direct-debit";
 import { DD_STORES } from "@/lib/mock-data";
 import { discardBlockedReason, discardContract, resendBlockedReason, resendSigningLink, useContractsVersion } from "@/lib/dd-actions";
 import { DirectDebitContract, DirectDebitOccurrence } from "@/lib/types";
 
-/** GL-24 (go-live): Failed counts every failed collection, including those that rolled over. */
+/** GL-05 (go-live): Failed counts every failed collection, including those that rolled over. */
 const isFailedGL = (o: DirectDebitOccurrence) => o.status === "Failed";
 
 function collectionSummary(occurrences: DirectDebitOccurrence[], goLive = false) {
@@ -81,6 +81,19 @@ function Th({ children, k, className }: { children?: React.ReactNode; k?: HintKe
       </span>
     </th>
   );
+}
+
+/** Go-live (GL-05): CSV export of the contracts in the list, with the IBAN in full. */
+function exportContractsCsv(list: DirectDebitContract[]) {
+  const q = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const head = ["Merchant reference", "Customer name", "Emirates ID", "IBAN", "Valid from", "Valid to", "Frequency", "Status"];
+  const lines = list.map((c) => [c.merchantRef, c.customerName, c.customerIdNumber, c.maskedInstrumentRef, c.commencesOn, c.expiresOn, c.frequency, contractStatusLabel(c)].map(q).join(","));
+  const blob = new Blob([[head.map(q).join(","), ...lines].join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "direct-debit-contracts.csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 export default function DirectDebitPage() {
@@ -192,11 +205,11 @@ export default function DirectDebitPage() {
             placeholder="Search contracts"
             onChange={(scope, text) => setSearch({ scope, text })}
           />
-          <GLTag id="GL-23" />
+          <GLTag id="GL-05" />
         </div>
         <div className="flex items-center gap-3">
           <DirectDebitFiltersButton value={filters} onApply={setFilters} />
-          {can("export") && <ExportButton />}
+          {can("export") && (goLive ? <><ExportButton formats={["CSV"]} onSelect={() => exportContractsCsv(rows)} /><GLTag id="GL-05" /></> : <ExportButton />)}
           <button
             onClick={() => can("create") && setCreateOpen(true)}
             disabled={!can("create")}
@@ -229,7 +242,7 @@ export default function DirectDebitPage() {
       {/* US-03: hidden while a search is active; computed from every contract in the selected stores (not filters). Dev hints show each card's criteria. */}
       {hydrated && !searching && (
         <div className="relative mb-5 flex gap-3" data-testid="dd-kpis">
-          <GLTag id="GL-24" className="absolute -top-2 right-2 z-10" />
+          <GLTag id="GL-05" className="absolute -top-2 right-2 z-10" />
           <StatCard label="DD Active" hint={<FieldHint k="kpi.active" />} value={String(kpi.active.n)} sub={`Max contract value: ${formatMoneyAED(kpi.active.value)}${kpi.active.cancelling ? ` · incl. ${kpi.active.cancelling} cancellation pending` : ""}`} />
           <StatCard label="Pending Customer Sign" hint={<FieldHint k="kpi.pendingSign" />} value={String(kpi.pendingSign.n)} sub={kpi.pendingSign.awaiting > 0 ? `${kpi.pendingSign.awaiting} awaiting customer details` : "Waiting for the customer to sign"} />
           <StatCard label="Pending Bank Approval" hint={<FieldHint k="kpi.pendingBank" />} value={String(kpi.pendingBank.n)} sub="Submitted or approved by the paying bank" />
@@ -244,17 +257,17 @@ export default function DirectDebitPage() {
           <thead>
             <tr className="border-b border-border-color text-left text-text-secondary">
               <th className="w-10 px-4 py-3" />
-              <Th k="view.merchantRef">Merchant Reference <GLTag id="GL-04" /></Th>
+              <Th k="view.merchantRef">Merchant Reference <GLTag id="GL-03" /></Th>
               <Th k="view.customerName">Customer Name</Th>
               {multiStore && <Th>Store</Th>}
-              <Th k="view.instrument" className="px-3">Instrument</Th>
+              <Th k="view.instrument" className="px-3">{goLive ? <>IBAN <GLTag id="GL-05" /></> : "Instrument"}</Th>
               <Th k="view.validity">Validity</Th>
               <Th k="view.frequency">Frequency</Th>
               <Th>Previous Deduction</Th>
               <Th>Next Due</Th>
               <Th>Successful Collections</Th>
               <Th>Failed Collections</Th>
-              <Th k="view.status">Status <GLTag id="GL-09" /></Th>
+              <Th k="view.status">Status <GLTag id="GL-05" /></Th>
               <th className="w-10 px-4 py-3" />
             </tr>
           </thead>
@@ -278,7 +291,7 @@ export default function DirectDebitPage() {
               const occurrences = occurrencesOf(c);
               const summary = collectionSummary(occurrences, goLive);
               const prev = previousCollection(occurrences);
-              const next = c.status === "Active" ? nextCollection(occurrences) : undefined;
+              const next = c.status === "Active" ? (goLive ? nextOpenCollection(occurrences) : nextCollection(occurrences)) : undefined;
               return (
                 <Fragment key={c.id}>
                   <tr
@@ -309,7 +322,9 @@ export default function DirectDebitPage() {
                     <td className="px-4 py-3 text-text-primary">{c.customerName}</td>
                     {multiStore && <td className="px-4 py-3 text-xs text-text-secondary">{c.storeName ?? "—"}</td>}
                     <td className="px-3 py-3 text-text-secondary">
-                      {c.instrumentType === "Bank Account" ? (
+                      {goLive ? (
+                        <span className="whitespace-nowrap font-mono text-[12px]" data-testid={`iban-${c.id}`}>{c.maskedInstrumentRef || "—"}</span>
+                      ) : c.instrumentType === "Bank Account" ? (
                         <Landmark size={17} strokeWidth={1.7} />
                       ) : c.instrumentType === "Credit Card" ? (
                         <CreditCard size={17} strokeWidth={1.7} />
@@ -416,10 +431,10 @@ export default function DirectDebitPage() {
                             >
                               Discard contract
                             </button>
-                            {/* GL-10 (03-Dec-2026): the row menu offers the same actions as Contract Detail — Cancel for a DD Active contract. */}
+                            {/* GL-05 (03-Dec-2026): the row menu offers the same actions as Contract Detail — Cancel for a DD Active contract. */}
                             {c.status === "Active" && !isCancellationPending(c) && can("cancel") && (
                               <Link href={`/direct-debit/${c.id}#cancel`} className={clsx(item, "flex items-center gap-2 text-status-declined")} data-testid={`row-cancel-${c.id}`}>
-                                Cancel contract <GLTag id="GL-10" />
+                                Cancel contract <GLTag id="GL-07" />
                               </Link>
                             )}
                           </div>

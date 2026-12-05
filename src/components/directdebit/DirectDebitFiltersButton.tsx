@@ -55,7 +55,7 @@ export default function DirectDebitFiltersButton({ value, onApply }: { value: DD
   const [draft, setDraft] = useState<DDListFilters>(value);
   const count = value.statuses.length + value.frequencies.length + value.instruments.length;
   const { goLive } = useDDConfig();
-  // Go-live (GL-09 / GL-23): no Awaiting Customer Details (TBFC is Phase 2); no instrument filter (bank account only).
+  // Go-live (GL-05): no Awaiting Customer Details (TBFC is Phase 2); no instrument filter (bank account only).
   const statusOptions = goLive ? DD_STATUS_FILTER.filter((x) => x.status !== "Awaiting Customer Details") : DD_STATUS_FILTER;
 
   return (
@@ -76,7 +76,7 @@ export default function DirectDebitFiltersButton({ value, onApply }: { value: DD
           <h2 className="mb-6 text-xl font-bold text-text-primary">Filters</h2>
 
           <div className="mb-6">
-            <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-text-primary">Contract status <GLTag id={["GL-09", "GL-23"]} /></div>
+            <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-text-primary">Contract status <GLTag id="GL-05" /></div>
             <div className="flex flex-wrap gap-2">
               {statusOptions.map(({ status, label }) => (
                 <Chip
